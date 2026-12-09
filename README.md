@@ -79,6 +79,17 @@ back makes that state unrepresentable.
 
 ## Install
 
+**From the plugin market** (once listed): **Plugins → Discover**, search
+`tripo`, install. That is the whole step.
+
+**From npm** (works today, listing not required):
+
+```bash
+dsh plugin add dsh-tripo-connector
+```
+
+**From a local checkout** (for development):
+
 ```bash
 # from the directory that contains this checkout
 dsh plugin install ./dsh-tripo-connector
