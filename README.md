@@ -107,6 +107,12 @@ an OS-assigned port when the configured one is busy — the old two-step flow co
 register one port and listen on another, which is exactly the
 `ERR_CONNECTION_REFUSED` people hit.
 
+> **On the limits of our own testing.** The full browser sign-in flow (open tab →
+> approve → callback → token exchange) has been verified in parts (port selection,
+> error branches, token exchange logic) but not end-to-end in one run by the
+> maintainer. If it fails at the callback step, the log at
+> `~/.dsh/tripo-connector.log` names the exact step.
+
 `scripts/login-start.mjs` + `scripts/login-finish.mjs` remain for the case where the
 browser round-trip outlives the process. `scripts/login-device.mjs` is kept as a
 **documented dead end**: Tripo advertises a device authorization endpoint, but its

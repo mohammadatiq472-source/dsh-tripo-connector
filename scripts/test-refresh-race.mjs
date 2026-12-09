@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url'
 const count = Number(process.argv[2] ?? 4)
 const here = dirname(fileURLToPath(import.meta.url))
 const pluginRoot = join(here, '..')
-const child = join(here, 'token-once.mjs')
+const child = join(here, 'test-refresh-child.mjs')
 
 const realHome = process.env.DSH_HOME || join(process.env.USERPROFILE ?? process.env.HOME, '.dsh')
 const realToken = join(realHome, 'tripo-connector.json')
