@@ -1,5 +1,26 @@
 # Changelog
 
+## Published to npm — 2026-12-09
+
+`dsh-tripo-connector@0.4.0` is live: https://www.npmjs.com/package/dsh-tripo-connector
+
+Install with `dsh plugin add dsh-tripo-connector`.
+
+**Two notes on the publishing process, for the next release:**
+
+1. npm now defaults to *staged publishing* (npm 11.15+). `npm publish` on an older
+   CLI (this machine had 10.9.4) takes a deprecated path that creates a
+   `0.0.0-stage` placeholder and leaves `latest` pointing at it. The real fix is
+   `npm stage publish` from npm 11.15+, then approving the staged version.
+   In this case the first attempt did register `0.4.0` correctly, and a second
+   `npm stage publish` was rejected with "cannot publish over 0.4.0" — which is
+   how we found out it had worked.
+2. The `0.0.0-stage` placeholder could not be unpublished: a granular access
+   token that bypasses 2FA is not allowed to unpublish
+   (`403 Granular access tokens that bypass two-factor authentication may not
+   perform this action`). It is harmless — `latest` resolves to `0.4.0` — but it
+   will show on the package page. Unpublishing it needs a 2FA-approved session.
+
 ## 0.4.0 — 2026-12-09
 
 Release cleanup. The mechanism did not change; what changed is what a user sees
