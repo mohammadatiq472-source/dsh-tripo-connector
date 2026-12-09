@@ -1,0 +1,6 @@
+# The connector registers its MCP server in code (so the token bridge and the
+# credential file stay in one place); this row only mounts the plugin.
+- insert:
+    - id: tripo-connector
+      name: dsh-tripo-connector
+      config: {}

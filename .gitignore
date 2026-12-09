@@ -1,0 +1,35 @@
+# Never commit credentials or run artefacts.
+# The token store lives OUTSIDE this repo (~/.dsh/tripo-connector.json), but a
+# stray copy in the checkout would be a live grant for whoever reads the repo.
+tripo-connector.json
+tripo-connector.json.*
+tripo-connector.client.json
+tripo-connector.pending.json
+tripo-connector.url
+tripo-connector.bridge.json
+tripo-connector.tools.json
+*.lock
+
+# Tripo API keys. This plugin uses OAuth on the MCP channel and never needs one,
+# so any tsk_ file in the tree is a mistake.
+.env
+.env.*
+!.env.example
+*tsk_*
+
+# Logs and local state
+*.log
+logs/
+npm-debug.log*
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

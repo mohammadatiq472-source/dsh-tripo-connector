@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Tripo Studio MCP",
+    "description": "接入 Tripo Studio 的远程 MCP 服务（是 MCP，不是 Tripo API）：agent 可以用你自己的 Studio 订阅积分生成 3D 模型、贴图、绑骨与动画。浏览器登录一次，不需要 API key。",
+    "detail": "docs/DETAIL.md"
+  }
+}

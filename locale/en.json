@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Tripo Studio MCP",
+    "description": "Connect Tripo Studio's remote MCP server (MCP, not the Tripo API): agents generate 3D models, textures, rigs and animations on your own Studio subscription credits. One browser sign-in, no API key.",
+    "detail": "docs/DETAIL.md"
+  }
+}
