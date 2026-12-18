@@ -50,9 +50,9 @@ const SERVER_NAME = 'tripo'
 const PKG_VERSION = (() => {
   try {
     const pkgPath = join(dirname(fileURLToPath(import.meta.url)), 'package.json')
-    return JSON.parse(readFileSync(pkgPath, 'utf8')).version ?? '1.2.0'
+    return JSON.parse(readFileSync(pkgPath, 'utf8')).version ?? '1.3.0'
   } catch {
-    return '1.2.0'
+    return '1.3.0'
   }
 })()
 

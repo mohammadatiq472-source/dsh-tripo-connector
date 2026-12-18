@@ -43,6 +43,7 @@ import {
   urlFile,
   writeConfig,
 } from '../lib/tripo.mjs'
+import { installAntigravityPlugin } from './setup-antigravity.mjs'
 
 const args = process.argv.slice(2)
 const argv = new Set(args)
@@ -136,6 +137,24 @@ if (has('--sign-out', '--logout')) {
   } else {
     console.log('Tripo: signed out (token file cleared).')
     console.log('Running Tripo tasks on the server are NOT cancelled.')
+  }
+  process.exit(0)
+}
+
+const setupTarget = readFlag('--setup')
+if (setupTarget !== undefined) {
+  if (setupTarget.toLowerCase() !== 'antigravity') {
+    console.error(`Unsupported --setup target: ${setupTarget} (supported: antigravity)`)
+    process.exit(1)
+  }
+  const result = installAntigravityPlugin({ local: has('--local') })
+  if (asJson) {
+    console.log(JSON.stringify({ status: 'installed', target: 'antigravity', ...result }, null, 2))
+  } else {
+    console.log(`Installed Antigravity plugin "tripo-studio" (${result.version}, mode=${result.mode})`)
+    console.log(`  dir  : ${result.pluginDir}`)
+    console.log('  next : run `npx -y -p dsh-tripo-connector dsh-tripo-login --agent` if not signed in yet')
+    console.log('  tip  : Antigravity discovers ~/.gemini/config/plugins/tripo-studio/ automatically; disable "tripo-3d" if you do not use the REST API balance')
   }
   process.exit(0)
 }

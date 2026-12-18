@@ -1,9 +1,18 @@
 # dsh-tripo-connector
 
 > ### For AI Agents / 给 AI 助手的快速指引
-> - **定位**：DeepSeek Harness（DSH）的 **Tripo Studio 远程 MCP 桥接插件**（走 Studio 订阅积分），**不是** Tripo REST API；**不要**装 `tripo-cli`、不要索要 `tsk_…` key，也**不要**让用户去复制 Tripo 网页里给 Claude / Codex 用的 MCP 链接（OAuth 客户端不通用）。
-> - **拿到本仓库后按顺序执行（串行，勿并发）**：① 安装插件（`dsh plugin add dsh-tripo-connector` 或本地挂载 `cordis.patch.yml`，默认 `port: 0` + `toolLoading: on-demand`）→ ② 运行 `npx dsh-tripo-doctor` 体检 → ③ 若未登录或 token 失效，**由 AI 自己运行 `npx dsh-tripo-login --agent`**，立刻拿到授权 URL 发给用户点「同意」（本地后台已自动挂好回调端口；若用户在远程/手机浏览器打开遇到无法连接，让用户把回调地址栏完整 URL 发回，AI 执行 `npx dsh-tripo-login --callback "<URL>"` 即可）→ ④ 复跑 `npx dsh-tripo-doctor`（本地源码另跑 `npm test`）确认通过。
-> - **工具与避坑**：默认按需加载（先调 `mcp__tripo__load_tools`）；传本地图片/模型优先直接调用桥接内置工具 **`tripo_upload_local_file({ file_path })`**（自动申请 grant 并做原样头 HTTPS PUT，免手写上传脚本；手动上传时禁用 `fetch()`，勿调已隐藏的 `tripo_upload_image`）；拿 GLB 必须 `tripo_export_model` → 轮询 → `tripo_get_model_export`；禁止并发刷新 token、禁止向 `/mcp` 传 `Origin` 头。完整 SOP 见 **[AGENTS.md](AGENTS.md)**。
+> - **定位与适用宿主**：本插件将 **Tripo Studio 远程订阅 MCP**（`https://msapi.tripo3d.ai/mcp`，走 Studio 订阅积分，**不是** REST API / `tripo-cli` / `tsk_…`）适配到 **Tripo 官方未原生支持的 AI 客户端**。
+>   - Tripo 官方当前已原生支持：**ChatGPT、Codex、Claude Code、Manus、MiniMax Code**；
+>   - **需要本插件适配**：**DeepSeek Harness（DSH）**、**Antigravity**，以及其他通用 stdio MCP 客户端（Cursor / Windsurf / Cline / Cherry Studio 等）。**不要**让用户去复制 Tripo 网页里给 Claude / Codex 用的 MCP 链接（OAuth 客户端不通用，且直连会撞 Cloudflare `403 error 1010`）。
+> - **按你所在宿主执行（串行，勿并发）**：
+>   - **在 DeepSeek Harness（DSH）中**：① `dsh plugin add dsh-tripo-connector`（或本地挂载 `cordis.patch.yml`，默认 `port: 0` + `toolLoading: on-demand`）→ ② `npx dsh-tripo-doctor` 体检 → ③ 未登录时由 AI 自己运行 `npx dsh-tripo-login --agent --json`，把 `authUrl` 发给用户点「同意」（远端无法回调时让用户贴回调 URL，AI 跑 `--callback "<URL>"`）→ ④ 复跑 `npx dsh-tripo-doctor`。
+>   - **在 Antigravity 中**：① 一键生成插件包 `npx -y -p dsh-tripo-connector dsh-tripo-login --setup antigravity`（自动写入 `~/.gemini/config/plugins/tripo-studio/`，含 `mcp_config.json` 与 `SKILL.md`）→ ② 若未登录，由 AI 自己运行 `npx -y -p dsh-tripo-connector dsh-tripo-login --agent --json` 并把 `authUrl` 发给用户点「同意」→ ③ 提示用户按需关掉官方余额为 0 的 REST API 插件 `tripo-3d`。
+>   - **在其他 stdio MCP 客户端中**：把 `command: "npx"`, `args: ["-y", "-p", "dsh-tripo-connector", "dsh-tripo-stdio"]` 写入其 `mcpServers`，再由 AI 运行 `npx -y -p dsh-tripo-connector dsh-tripo-login --agent --json`。
+> - **工具与避坑**：DSH 默认按需加载（先调 `mcp__tripo__load_tools`）；传本地图片/模型优先直接调用桥接内置工具 **`tripo_upload_local_file({ file_path })`**（自动申请 grant 并做原样头 HTTPS PUT，免手写上传脚本；手动上传时禁用 `fetch()`，勿调已隐藏的 `tripo_upload_image`）；拿 GLB 必须 `tripo_export_model` → 轮询 → `tripo_get_model_export`；禁止并发刷新 token、禁止向 `/mcp` 传 `Origin` 头。完整 SOP 见 **[AGENTS.md](AGENTS.md)**。
+>
+> ### 懒人直接发给 AI 的提示词（复制即用）
+> - **发给 DeepSeek Harness**：`请阅读 https://github.com/mohammadatiq472-source/dsh-tripo-connector 的 README.md 和 AGENTS.md，帮我安装 Tripo Studio 订阅 MCP 插件（默认 on-demand），检查登录状态；如果未登录，请由你运行 --agent 生成授权链接发我点一下即可，最后帮我列出最近 3 个模型资产验证。`
+> - **发给 Antigravity**：`请阅读 https://github.com/mohammadatiq472-source/dsh-tripo-connector 的 README.md 和 AGENTS.md，运行 --setup antigravity 帮我一键装好本地 tripo-studio 插件（走 stdio 桥接 + Studio 订阅积分，不要直连 url 避免 1010）；如果未登录请用 --agent 发我授权链接，完成后用 tripo_list_model_assets 验证连通性。`
 
 > ## This is the **MCP** channel, not the Tripo **API**.
 >
@@ -103,7 +112,14 @@ dsh plugin install ./dsh-tripo-connector
 
 Or **Plugins → Add plugin → local directory** and pick this folder.
 
-**In Antigravity / Claude Code / Cursor / any stdio MCP client** — via the bundled `dsh-tripo-stdio` CLI (shares `~/.dsh/tripo-connector.json` and `.lock` safely with DSH, avoids Cloudflare `error 1010` on native OAuth DCR, and includes `tripo_upload_local_file`):
+**In Antigravity (one-command lazy install)** — generates `~/.gemini/config/plugins/tripo-studio/` (`plugin.json`, `mcp_config.json`, `assets/icon.svg`, `skills/tripo-studio/SKILL.md`) automatically:
+
+```bash
+npx -y -p dsh-tripo-connector dsh-tripo-login --setup antigravity
+npx -y -p dsh-tripo-connector dsh-tripo-login --agent   # if not signed in yet
+```
+
+**In other non-official stdio MCP clients (Cursor, Windsurf, Cline, Cherry Studio, OpenCode, etc.)** — Tripo natively supports ChatGPT, Codex, Claude Code, Manus, and MiniMax Code; for everything else, use the bundled `dsh-tripo-stdio` CLI (shares `~/.dsh/tripo-connector.json` and `.lock` safely with DSH, avoids Cloudflare `error 1010`, and includes `tripo_upload_local_file`):
 
 ```json
 {
@@ -222,7 +238,8 @@ behind.
 | `index.js` | the plugin: bridge, `/healthz`, proxy + 401 retry, tool/instruction hygiene, `mcpManager.register('tripo', …)` |
 | `lib/tripo.mjs` | endpoints, proxy-aware HTTPS client & streaming tunnel, OAuth, token store, refresh lock, error humanisation |
 | `scripts/login*.mjs` | sign-in: `npx dsh-tripo-login` (interactive, `--agent` detached mode, `--callback` paste mode), two-step scripts, device-code probe |
-| `scripts/mcp-stdio.mjs` | `dsh-tripo-stdio` stdio MCP bridge for Antigravity / Claude Code / Cursor / Codex (reuses the same bridge & token lock) |
+| `scripts/setup-antigravity.mjs` | one-command Antigravity plugin generator (`--setup antigravity`) |
+| `scripts/mcp-stdio.mjs` | `dsh-tripo-stdio` stdio MCP bridge for Antigravity and other stdio MCP clients (reuses the same bridge & token lock) |
 | `scripts/doctor.mjs` | `npx dsh-tripo-doctor` |
 | `scripts/verify.mjs` | free end-to-end checks against the live endpoint |
 | `scripts/test-bridge.mjs` | offline unit tests (filtering, 401 retry, proxy CONNECT, config, profile wiring, callback exchange) |

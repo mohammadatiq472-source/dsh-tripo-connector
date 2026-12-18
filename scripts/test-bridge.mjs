@@ -20,7 +20,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createServer as createHttpServer } from 'node:http'
 import { createServer as createNetServer } from 'node:net'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -37,6 +37,7 @@ import {
   writePending,
 } from '../lib/tripo.mjs'
 import { inspectProfileWiring } from './doctor.mjs'
+import { installAntigravityPlugin } from './setup-antigravity.mjs'
 
 let passed = 0
 async function test(name, fn) {
@@ -549,6 +550,26 @@ try {
     )
     assert.equal(byId.get(3)?.result?.isError, true)
     assert.match(byId.get(3)?.result?.content?.[0]?.text ?? '', /dsh-tripo-login/)
+  })
+
+  await test('installAntigravityPlugin() writes complete npx & local plugin bundles into GEMINI_HOME', () => {
+    const fakeGemini = join(sandbox, 'fake-gemini')
+    const npxInstall = installAntigravityPlugin({ targetGeminiHome: fakeGemini, local: false })
+    assert.equal(npxInstall.mode, 'npx')
+    for (const file of npxInstall.files) assert.equal(existsSync(file), true, `missing ${file}`)
+    const npxMcp = JSON.parse(readFileSync(join(npxInstall.pluginDir, 'mcp_config.json'), 'utf8'))
+    assert.equal(npxMcp.mcpServers['tripo-studio'].command, 'npx')
+    assert.deepEqual(npxMcp.mcpServers['tripo-studio'].args, ['-y', '-p', 'dsh-tripo-connector', 'dsh-tripo-stdio'])
+
+    const localInstall = installAntigravityPlugin({ targetGeminiHome: fakeGemini, local: true })
+    assert.equal(localInstall.mode, 'local')
+    const localMcp = JSON.parse(readFileSync(join(localInstall.pluginDir, 'mcp_config.json'), 'utf8'))
+    assert.equal(localMcp.mcpServers['tripo-studio'].command, process.execPath)
+    assert.match(localMcp.mcpServers['tripo-studio'].args[0], /scripts\/mcp-stdio\.mjs$/)
+
+    const manifest = JSON.parse(readFileSync(join(localInstall.pluginDir, 'plugin.json'), 'utf8'))
+    assert.equal(manifest.name, 'tripo-studio')
+    assert.equal(manifest.logo, 'assets/icon.svg')
   })
 
   console.log(`\n${passed} unit tests passed`)

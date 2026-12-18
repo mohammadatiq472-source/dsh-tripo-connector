@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0 — 2026-12-18
+
+- **Added one-command Antigravity lazy installer** (`npx -y -p dsh-tripo-connector dsh-tripo-login --setup antigravity`, plus `--local` for local dev checkouts) via `scripts/setup-antigravity.mjs` and bundled `templates/antigravity/SKILL.md`: automatically installs `~/.gemini/config/plugins/tripo-studio/` (`plugin.json`, `mcp_config.json`, `assets/icon.svg`, `skills/tripo-studio/SKILL.md`, `README.md`).
+- **Updated `README.md` and `AGENTS.md` with clear host support matrix & copy-paste lazy prompts**: explicitly distinguishes Tripo's officially supported hosts (ChatGPT, Codex, Claude Code, Manus, MiniMax Code) from non-official hosts adapted by this package (DeepSeek Harness, Antigravity, and other stdio MCP clients).
+- Added unit tests for `installAntigravityPlugin()` in `scripts/test-bridge.mjs` (11 unit tests total).
+
 ## 1.2.0 — 2026-12-18
 
 - **Added `dsh-tripo-stdio` (`scripts/mcp-stdio.mjs`)**: newline-delimited JSON-RPC stdio MCP server wrapping `createBridge`, enabling Antigravity, Claude Code, Codex, and Cursor to connect to Tripo Studio's subscription MCP (`https://msapi.tripo3d.ai/mcp`) without hitting Cloudflare `error 1010` or `403 origin_denied`. Shares `~/.dsh/tripo-connector.json` safely with DSH via `.lock`, and inherits proxy tunneling, `401` retry, `tripo_upload_local_file`, and tool hygiene.

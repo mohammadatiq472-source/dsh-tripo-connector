@@ -9,16 +9,19 @@
 - **明确边界**：
   - **不是** Tripo REST API（`https://openapi.tripo3d.ai` / `tsk_…` API key）。**禁止安装或改用 `tripo-cli`**，也不要向用户索要 API key。
   - **不要向用户索要 Tripo Studio 网页里给 Claude / Codex 用的 MCP 配置或链接**：那个入口绑定的是 Claude / Codex 各自的 OAuth 客户端，与 DSH 不通用。请直接用本插件自带的 `npx dsh-tripo-login --agent` 完成授权。
-- **其他 MCP 宿主（Antigravity / Claude Code / Cursor / Codex）**：通过内置的 `dsh-tripo-stdio`（`npx -y -p dsh-tripo-connector dsh-tripo-stdio`）以 stdio MCP 方式接入，复用同一份 `<DSH_HOME>/tripo-connector.json` 与 `.lock` 锁，自动规避 `oauth.tripo3d.ai` 的 Cloudflare 1010 拦截并自带 `tripo_upload_local_file`。
+- **适用宿主矩阵**：
+  - Tripo 官方当前原生支持：**ChatGPT、Codex、Claude Code、Manus、MiniMax Code**（这些客户端直接走官方入口即可）；
+  - **本插件专门适配官方未原生支持的客户端**：**DeepSeek Harness（DSH）**、**Antigravity**，以及其他通用 stdio MCP 宿主（Cursor / Windsurf / Cline / Cherry Studio / OpenCode 等），全部共用同一份 `<DSH_HOME>/tripo-connector.json` 与 `.lock` 锁，自动规避 `oauth.tripo3d.ai` 的 Cloudflare `403 error 1010` 与 `/mcp` 的 `403 origin_denied`，并自带 `tripo_upload_local_file`。
 - **桥接层行为**：
   - 默认以 `toolLoading: 'on-demand'` 注册（可在 `cordis.patch.yml` 的 `config` 或 `~/.dsh/tripo-connector.config.json` 改为 `eager`），避免每轮对话把全套大 Schema 一次性灌给模型导致选错工具或 token 暴涨。
   - 上游工具列表为动态拉取；桥接层会自动过滤依赖 ChatGPT/OpenAI `openai/fileParams` 的不兼容工具（如 `tripo_upload_image`），剥离冗余 `outputSchema` / `_meta`，并将 `initialize.instructions` 精简为 DSH 专用规则。
 
 ## 2. 标准作业流程（SOP，全程串行执行）
 
-1. **安装插件**（若尚未安装）：
-   - 推荐直接运行：`dsh plugin add dsh-tripo-connector`（或从插件市场搜索安装）。
-   - 若从本地源码安装，按 `docs/INSTALL.md` 将插件目录挂载到对应 profile 的 `cordis.patch.yml`（推荐 `port: 0`、`toolLoading: on-demand`）。
+1. **按你当前所在宿主安装插件**（若尚未安装）：
+   - **DeepSeek Harness（DSH）**：直接运行 `dsh plugin add dsh-tripo-connector`（或从插件市场搜索安装；本地源码则按 `docs/INSTALL.md` 挂载到对应 profile 的 `cordis.patch.yml`，推荐 `port: 0`、`toolLoading: on-demand`）。
+   - **Antigravity**：一键运行 `npx -y -p dsh-tripo-connector dsh-tripo-login --setup antigravity`（自动在 `~/.gemini/config/plugins/tripo-studio/` 生成完整插件包：含 `plugin.json`、`mcp_config.json`、`assets/icon.svg`、`skills/tripo-studio/SKILL.md`；本地源码开发可加 `--local`）。完成后顺手提醒用户在 `[tripo-3d](customization://tripo-3d)` 关掉余额为 0 的官方 REST API 插件。
+   - **其他 stdio MCP 客户端（Cursor / Windsurf / Cline / Cherry Studio 等）**：在对应 MCP 配置里写入 `command: "npx"`, `args: ["-y", "-p", "dsh-tripo-connector", "dsh-tripo-stdio"]`。
 2. **先跑体检**：运行 `npx dsh-tripo-doctor`（本地源码开发也可用 `npm run doctor`）。
    - 它会自动扫描 `<DSH_HOME>/profiles/*`（支持所有 profile、同时识别 `package.json` bundle 安装与 `cordis.patch.yml` 挂载），并检查 token、上游连通性、Origin 规则与活桥接状态。
 3. **检查持久化配置**：
