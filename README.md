@@ -103,6 +103,19 @@ dsh plugin install ./dsh-tripo-connector
 
 Or **Plugins → Add plugin → local directory** and pick this folder.
 
+**In Antigravity / Claude Code / Cursor / any stdio MCP client** — via the bundled `dsh-tripo-stdio` CLI (shares `~/.dsh/tripo-connector.json` and `.lock` safely with DSH, avoids Cloudflare `error 1010` on native OAuth DCR, and includes `tripo_upload_local_file`):
+
+```json
+{
+  "mcpServers": {
+    "tripo-studio": {
+      "command": "npx",
+      "args": ["-y", "-p", "dsh-tripo-connector", "dsh-tripo-stdio"]
+    }
+  }
+}
+```
+
 See [docs/INSTALL.md](docs/INSTALL.md) for profile persistence (`cordis.patch.yml` vs `dsh plugin add`), proxy configuration, and `toolLoading` options.
 
 ## Sign in
@@ -209,6 +222,7 @@ behind.
 | `index.js` | the plugin: bridge, `/healthz`, proxy + 401 retry, tool/instruction hygiene, `mcpManager.register('tripo', …)` |
 | `lib/tripo.mjs` | endpoints, proxy-aware HTTPS client & streaming tunnel, OAuth, token store, refresh lock, error humanisation |
 | `scripts/login*.mjs` | sign-in: `npx dsh-tripo-login` (interactive, `--agent` detached mode, `--callback` paste mode), two-step scripts, device-code probe |
+| `scripts/mcp-stdio.mjs` | `dsh-tripo-stdio` stdio MCP bridge for Antigravity / Claude Code / Cursor / Codex (reuses the same bridge & token lock) |
 | `scripts/doctor.mjs` | `npx dsh-tripo-doctor` |
 | `scripts/verify.mjs` | free end-to-end checks against the live endpoint |
 | `scripts/test-bridge.mjs` | offline unit tests (filtering, 401 retry, proxy CONNECT, config, profile wiring, callback exchange) |

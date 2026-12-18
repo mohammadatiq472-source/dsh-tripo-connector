@@ -9,6 +9,7 @@
 - **明确边界**：
   - **不是** Tripo REST API（`https://openapi.tripo3d.ai` / `tsk_…` API key）。**禁止安装或改用 `tripo-cli`**，也不要向用户索要 API key。
   - **不要向用户索要 Tripo Studio 网页里给 Claude / Codex 用的 MCP 配置或链接**：那个入口绑定的是 Claude / Codex 各自的 OAuth 客户端，与 DSH 不通用。请直接用本插件自带的 `npx dsh-tripo-login --agent` 完成授权。
+- **其他 MCP 宿主（Antigravity / Claude Code / Cursor / Codex）**：通过内置的 `dsh-tripo-stdio`（`npx -y -p dsh-tripo-connector dsh-tripo-stdio`）以 stdio MCP 方式接入，复用同一份 `<DSH_HOME>/tripo-connector.json` 与 `.lock` 锁，自动规避 `oauth.tripo3d.ai` 的 Cloudflare 1010 拦截并自带 `tripo_upload_local_file`。
 - **桥接层行为**：
   - 默认以 `toolLoading: 'on-demand'` 注册（可在 `cordis.patch.yml` 的 `config` 或 `~/.dsh/tripo-connector.config.json` 改为 `eager`），避免每轮对话把全套大 Schema 一次性灌给模型导致选错工具或 token 暴涨。
   - 上游工具列表为动态拉取；桥接层会自动过滤依赖 ChatGPT/OpenAI `openai/fileParams` 的不兼容工具（如 `tripo_upload_image`），剥离冗余 `outputSchema` / `_meta`，并将 `initialize.instructions` 精简为 DSH 专用规则。

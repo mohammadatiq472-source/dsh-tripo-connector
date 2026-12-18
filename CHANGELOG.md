@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0 — 2026-12-18
+
+- **Added `dsh-tripo-stdio` (`scripts/mcp-stdio.mjs`)**: newline-delimited JSON-RPC stdio MCP server wrapping `createBridge`, enabling Antigravity, Claude Code, Codex, and Cursor to connect to Tripo Studio's subscription MCP (`https://msapi.tripo3d.ai/mcp`) without hitting Cloudflare `error 1010` or `403 origin_denied`. Shares `~/.dsh/tripo-connector.json` safely with DSH via `.lock`, and inherits proxy tunneling, `401` retry, `tripo_upload_local_file`, and tool hygiene.
+- Added offline stdio integration test to `scripts/test-bridge.mjs` (10 unit tests total).
+
 ## 1.1.0 — 2026-12-18
 
 - **Added bridge-local `tripo_upload_local_file` tool**: one-call upload for local images (PNG/JPEG/WebP ≤ 20 MiB) and 3D models (GLB/FBX/OBJ/STL ≤ 100 MiB). Automatically requests the matching Tripo upload grant and performs the verbatim-header HTTPS `PUT` through the bridge (with proxy and `401` retry support, never logging signed URLs), eliminating `fetch()` S3 signature failures.

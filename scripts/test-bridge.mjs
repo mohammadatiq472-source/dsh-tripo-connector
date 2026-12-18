@@ -17,11 +17,14 @@
  *      `CONNECT host:port HTTP/1.1` through the configured proxy.
  */
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
 import { createServer as createHttpServer } from 'node:http'
 import { createServer as createNetServer } from 'node:net'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { createInterface } from 'node:readline'
+import { fileURLToPath } from 'node:url'
 import { DSH_INSTRUCTIONS, createBridge } from '../index.js'
 import {
   completeAuthorizationFromCallback,
@@ -503,6 +506,49 @@ try {
     const cleared = writeConfig({ proxy: null, toolLoading: 'on-demand' })
     assert.equal(cleared.proxy, '')
     assert.equal(cleared.toolLoading, 'on-demand')
+  })
+
+  await test('mcp-stdio.mjs serves NDJSON initialize, cached tools/list, and signed-out tool errors cleanly', async () => {
+    const stdioHome = join(sandbox, 'stdio-home')
+    mkdirSync(stdioHome, { recursive: true })
+    writeFileSync(
+      join(stdioHome, 'tripo-connector.tools.json'),
+      JSON.stringify({
+        savedAt: new Date().toISOString(),
+        tools: [{ name: 'tripo_list_model_assets', description: 'List models', inputSchema: { type: 'object' } }],
+      }),
+    )
+    const stdioScript = join(dirname(fileURLToPath(import.meta.url)), 'mcp-stdio.mjs')
+    const child = spawn(process.execPath, [stdioScript], {
+      env: { ...process.env, DSH_HOME: stdioHome },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
+    let stderr = ''
+    child.stderr.on('data', (chunk) => (stderr += chunk))
+    const responses = []
+    const rl = createInterface({ input: child.stdout })
+    rl.on('line', (line) => responses.push(JSON.parse(line)))
+
+    const send = (obj) => child.stdin.write(`${JSON.stringify(obj)}\n`)
+    send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {} } })
+    send({ jsonrpc: '2.0', method: 'notifications/initialized' })
+    send({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} })
+    send({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'tripo_list_model_assets', arguments: {} } })
+    child.stdin.end()
+
+    const exitCode = await new Promise((resolve) => child.on('close', resolve))
+    assert.equal(exitCode, 0, `mcp-stdio exited with ${exitCode}: ${stderr}`)
+    assert.equal(stderr, '')
+    assert.equal(responses.length, 3, 'notifications/initialized must not emit a stdout frame')
+
+    const byId = new Map(responses.map((r) => [r.id, r]))
+    assert.ok(byId.get(1)?.result?.capabilities?.tools)
+    assert.deepEqual(
+      byId.get(2)?.result?.tools?.map((t) => t.name),
+      ['tripo_list_model_assets', 'tripo_upload_local_file'],
+    )
+    assert.equal(byId.get(3)?.result?.isError, true)
+    assert.match(byId.get(3)?.result?.content?.[0]?.text ?? '', /dsh-tripo-login/)
   })
 
   console.log(`\n${passed} unit tests passed`)

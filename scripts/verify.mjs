@@ -99,7 +99,7 @@ try {
     jsonrpc: '2.0',
     id: 1,
     method: 'initialize',
-    params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'dsh-tripo-verify', version: '1.1.0' } },
+    params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'dsh-tripo-verify', version: '1.2.0' } },
   })
   sessionId = init.sessionId
   const ok = init.status === 200 && /"result"/.test(init.text)
