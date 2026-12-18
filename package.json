@@ -1,6 +1,6 @@
 {
   "name": "dsh-tripo-connector",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "Connect Tripo Studio's remote MCP server to DSH (MCP, not the Tripo API): a loopback OAuth token bridge with on-demand tool loading, HTTP proxy tunneling, 401 refresh-retry, and DSH tool hygiene, giving agents DSH-compatible mcp__tripo__* tools on your Studio subscription credits.",
   "license": "MIT",
@@ -11,8 +11,8 @@
     "./icon": "./icon.svg"
   },
   "bin": {
-    "dsh-tripo-login": "./scripts/login.mjs",
-    "dsh-tripo-doctor": "./scripts/doctor.mjs"
+    "dsh-tripo-login": "scripts/login.mjs",
+    "dsh-tripo-doctor": "scripts/doctor.mjs"
   },
   "files": [
     "index.js",

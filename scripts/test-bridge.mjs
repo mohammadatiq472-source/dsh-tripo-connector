@@ -30,6 +30,7 @@ import {
   readPending,
   readTokens,
   redactProxy,
+  writeConfig,
   writePending,
 } from '../lib/tripo.mjs'
 import { inspectProfileWiring } from './doctor.mjs'
@@ -173,8 +174,10 @@ try {
 
       const list = await post({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} })
       assert.equal(list.status, 200)
-      assert.equal(list.json.result.tools.length, 1)
-      assert.equal(list.json.result.tools[0].name, 'tripo_list_model_assets')
+      assert.deepEqual(
+        list.json.result.tools.map((t) => t.name),
+        ['tripo_list_model_assets', 'tripo_upload_local_file'],
+      )
       assert.equal(list.json.result.tools[0].outputSchema, undefined)
       assert.equal(list.json.result.tools[0]._meta, undefined)
       assert.deepEqual(list.json.result.tools[0].annotations, { readOnlyHint: true })
@@ -187,12 +190,12 @@ try {
       })
       assert.equal(blocked.status, 200)
       assert.equal(blocked.json.result.isError, true)
-      assert.match(blocked.json.result.content[0].text, /tripo_create_image_upload_grant/)
+      assert.match(blocked.json.result.content[0].text, /tripo_upload_local_file/)
 
       const health = await (await fetch(`http://127.0.0.1:${bPort}/healthz`)).json()
       assert.equal(health.ok, true)
       assert.equal(health.toolLoading, 'on-demand')
-      assert.equal(health.toolsCached, 1)
+      assert.equal(health.toolsCached, 2)
     } finally {
       await close(bridge)
       await close(mockUpstream)
@@ -376,6 +379,130 @@ try {
     } finally {
       await close(mockOAuth)
     }
+  })
+
+  await test('tripo_upload_local_file requests grant and PUTs image & model bytes with verbatim headers', async () => {
+    const putSeen = []
+    const mockStorage = createHttpServer((req, res) => {
+      const chunks = []
+      req.on('data', (c) => chunks.push(c))
+      req.on('end', () => {
+        putSeen.push({ method: req.method, url: req.url, headers: req.headers, body: Buffer.concat(chunks) })
+        res.writeHead(200)
+        res.end()
+      })
+    })
+    const sPort = await listen(mockStorage)
+
+    const grantCalls = []
+    const mockUpstream = createHttpServer((req, res) => {
+      const chunks = []
+      req.on('data', (c) => chunks.push(c))
+      req.on('end', () => {
+        const msg = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+        grantCalls.push(msg.params)
+        const isImg = msg.params.name === 'tripo_create_image_upload_grant'
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: msg.id,
+            result: {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    upload_grant: {
+                      object_key: isImg ? 'obj_img_001' : 'obj_glb_002',
+                      upload_url: `http://127.0.0.1:${sPort}/${isImg ? 'img' : 'glb'}?sig=abc`,
+                      required_headers: isImg
+                        ? { 'Content-Type': 'image/png', 'x-amz-meta-test': 'verbatim' }
+                        : { 'x-amz-meta-model': 'verbatim' },
+                    },
+                  }),
+                },
+              ],
+            },
+          }),
+        )
+      })
+    })
+    const uPort = await listen(mockUpstream)
+    const bridge = createBridge({
+      upstreamUrl: `http://127.0.0.1:${uPort}/mcp`,
+      getToken: async () => 'tok_upload',
+    })
+    const bPort = await listen(bridge)
+
+    const pngPath = join(sandbox, 'sample.png')
+    const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01])
+    writeFileSync(pngPath, pngBytes)
+
+    const glbPath = join(sandbox, 'mesh.glb')
+    const glbBytes = Buffer.from('glTF\x02\x00\x00\x00\x10\x00\x00\x00', 'binary')
+    writeFileSync(glbPath, glbBytes)
+
+    const badPath = join(sandbox, 'notes.txt')
+    writeFileSync(badPath, 'not an image or model')
+
+    try {
+      const callTool = async (args) => {
+        const r = await fetch(`http://127.0.0.1:${bPort}/mcp`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 42,
+            method: 'tools/call',
+            params: { name: 'tripo_upload_local_file', arguments: args },
+          }),
+        })
+        return r.json()
+      }
+
+      const imgRes = await callTool({ file_path: pngPath })
+      assert.equal(imgRes.result.isError, undefined)
+      const imgData = JSON.parse(imgRes.result.content[0].text)
+      assert.equal(imgData.object_key, 'obj_img_001')
+      assert.equal(imgData.kind, 'image')
+      assert.equal(imgData.content_type, 'image/png')
+      assert.equal(grantCalls[0].name, 'tripo_create_image_upload_grant')
+      assert.deepEqual(grantCalls[0].arguments, { content_type: 'image/png', size_bytes: pngBytes.length })
+      assert.equal(putSeen[0].method, 'PUT')
+      assert.equal(putSeen[0].headers['x-amz-meta-test'], 'verbatim')
+      assert.equal(putSeen[0].headers['content-type'], 'image/png')
+      assert.equal(putSeen[0].headers.origin, undefined)
+      assert.deepEqual(putSeen[0].body, pngBytes)
+
+      const glbRes = await callTool({ file_path: glbPath })
+      assert.equal(glbRes.result.isError, undefined)
+      const glbData = JSON.parse(glbRes.result.content[0].text)
+      assert.equal(glbData.object_key, 'obj_glb_002')
+      assert.equal(glbData.kind, 'model')
+      assert.equal(glbData.format, 'glb')
+      assert.equal(grantCalls[1].name, 'tripo_create_model_upload_grant')
+      assert.deepEqual(grantCalls[1].arguments, { format: 'glb', size_bytes: glbBytes.length })
+      assert.equal(putSeen[1].headers['content-type'], 'application/octet-stream')
+      assert.equal(putSeen[1].headers['x-amz-meta-model'], 'verbatim')
+      assert.deepEqual(putSeen[1].body, glbBytes)
+
+      const badRes = await callTool({ file_path: badPath })
+      assert.equal(badRes.result.isError, true)
+      assert.match(badRes.result.content[0].text, /Unsupported file format/)
+    } finally {
+      await close(bridge)
+      await close(mockUpstream)
+      await close(mockStorage)
+    }
+  })
+
+  await test('writeConfig() persists proxy and toolLoading cleanly and supports clearing proxy', () => {
+    const updated = writeConfig({ proxy: 'http://127.0.0.1:7897', toolLoading: 'eager' })
+    assert.equal(updated.proxy, 'http://127.0.0.1:7897')
+    assert.equal(updated.toolLoading, 'eager')
+    const cleared = writeConfig({ proxy: null, toolLoading: 'on-demand' })
+    assert.equal(cleared.proxy, '')
+    assert.equal(cleared.toolLoading, 'on-demand')
   })
 
   console.log(`\n${passed} unit tests passed`)

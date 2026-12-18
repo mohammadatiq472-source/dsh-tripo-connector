@@ -202,7 +202,7 @@ if (isMain) {
           jsonrpc: '2.0',
           id: 1,
           method: 'initialize',
-          params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'dsh-tripo-doctor', version: '1.0.0' } },
+          params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'dsh-tripo-doctor', version: '1.1.0' } },
         }),
         timeoutMs: 30_000,
       })

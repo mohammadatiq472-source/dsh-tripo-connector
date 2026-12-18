@@ -30,7 +30,7 @@
              port: 0
              toolLoading: on-demand
      ```
-   - 若处于代理环境，可帮助用户在 `~/.dsh/tripo-connector.config.json` 写入 `{"proxy":"http://127.0.0.1:<port>"}`（或设置 `HTTPS_PROXY`），桥接和 OAuth 会统一走该代理。
+   - 若处于代理环境，直接运行 `npx dsh-tripo-login --set-proxy http://127.0.0.1:<port>`（或设置 `HTTPS_PROXY`），桥接和 OAuth 会统一走该代理；取消代理可用 `--clear-proxy`，切换工具加载模式可用 `--set-tool-loading on-demand|eager`。
 4. **懒人化自动引导登录（无需用户敲终端命令）**：
    - 若 `doctor` 提示未登录、缺少 refresh token 或 `invalid_grant`，**不要伪造或绕过登录，也不要让用户手动去敲命令**；由 **AI 自己直接执行**：
      ```bash
@@ -53,7 +53,7 @@
 ## 3. 使用 Tripo MCP 工具时的调用规则
 
 - **按需加载工具**：默认 `on-demand` 模式下，系统提示只列工具目录；先调用 `mcp__tripo__load_tools` 加载本次需要的原始工具名（例如 `["tripo_list_model_assets"]`），不要一次性全加载。
-- **上传本地图片 / 模型**：必须先调 `tripo_create_image_upload_grant`（或 `tripo_create_model_upload_grant`），再用 `node:https` **原样携带 `upload_grant.required_headers`** 向 `upload_grant.upload_url` 发 HTTP `PUT` 上传字节，完成后再把 `upload_grant.object_key` 传给下游生成工具。绝不传 `result_key`，也不要调用已被隐藏的 `tripo_upload_image`。
+- **上传本地图片 / 模型**：优先直接调用桥接内置的 **`tripo_upload_local_file({ file_path })`**（支持 PNG/JPEG/WebP ≤ 20 MiB、GLB/FBX/OBJ/STL ≤ 100 MiB；桥接会在本地自动申请 upload grant 并用原样 `required_headers` 完成 HTTPS `PUT`，直接返回 `object_key`，且绝不泄露签名 URL）。如需手动上传，必须先调 `tripo_create_image_upload_grant`（或 `tripo_create_model_upload_grant`），再用 `node:https` **原样携带 `upload_grant.required_headers`** 做 HTTP `PUT`。绝不传 `result_key`，也不要调用已被隐藏的 `tripo_upload_image`。
 - **导出下载 3D 模型（GLB/FBX/OBJ）**：`tripo_get_model_asset` 只返回预览图 `image_url`、`part_names` 和动画，**绝不返回模型文件**。下载文件必须按顺序走：`tripo_export_model` → 轮询 `tripo_get_model_task` 到终态 `success` → 用 `task.export_id` 调 `tripo_get_model_export` 取 `download_url`。
 - **轮询异步任务**：`status="submit"` 仍是非终态，必须轮询 `tripo_get_model_task` / `tripo_get_image_task` 直到 `success` / `fail` / `expire` / `cancel`。同一生成意图复用稳定的 `idempotency_key`。
 

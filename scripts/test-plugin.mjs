@@ -90,11 +90,11 @@ try {
     jsonrpc: '2.0',
     id: 1,
     method: 'initialize',
-    params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test-plugin', version: '1.0.0' } },
+    params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test-plugin', version: '1.1.0' } },
   })
   console.log('bridge initialize ->', init.status)
   const instructions = init.json?.result?.instructions ?? ''
-  if (!instructions.includes('tripo_create_image_upload_grant') || !instructions.includes('tripo_export_model')) {
+  if (!instructions.includes('tripo_upload_local_file') || !instructions.includes('tripo_export_model')) {
     for (const { disposer } of primary.effects) await disposer?.()
     console.log('FAIL  initialize instructions missing DSH upload/export guidance')
     process.exit(1)
@@ -112,6 +112,7 @@ try {
   console.log('tool count =', names.length)
 
   const hasBlocked = names.includes('tripo_upload_image')
+  const hasLocalUpload = names.includes('tripo_upload_local_file')
   const hasOutputSchema = tools.some((t) => Object.hasOwn(t, 'outputSchema'))
   const hasMeta = tools.some((t) => Object.hasOwn(t, '_meta'))
 
@@ -136,6 +137,10 @@ try {
   }
   if (hasBlocked) {
     console.log('FAIL  tripo_upload_image was not filtered out by the bridge')
+    process.exit(1)
+  }
+  if (!hasLocalUpload) {
+    console.log('FAIL  tripo_upload_local_file bridge tool was not exposed')
     process.exit(1)
   }
   if (hasOutputSchema || hasMeta) {

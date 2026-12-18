@@ -3,7 +3,7 @@
 > ### For AI Agents / 给 AI 助手的快速指引
 > - **定位**：DeepSeek Harness（DSH）的 **Tripo Studio 远程 MCP 桥接插件**（走 Studio 订阅积分），**不是** Tripo REST API；**不要**装 `tripo-cli`、不要索要 `tsk_…` key，也**不要**让用户去复制 Tripo 网页里给 Claude / Codex 用的 MCP 链接（OAuth 客户端不通用）。
 > - **拿到本仓库后按顺序执行（串行，勿并发）**：① 安装插件（`dsh plugin add dsh-tripo-connector` 或本地挂载 `cordis.patch.yml`，默认 `port: 0` + `toolLoading: on-demand`）→ ② 运行 `npx dsh-tripo-doctor` 体检 → ③ 若未登录或 token 失效，**由 AI 自己运行 `npx dsh-tripo-login --agent`**，立刻拿到授权 URL 发给用户点「同意」（本地后台已自动挂好回调端口；若用户在远程/手机浏览器打开遇到无法连接，让用户把回调地址栏完整 URL 发回，AI 执行 `npx dsh-tripo-login --callback "<URL>"` 即可）→ ④ 复跑 `npx dsh-tripo-doctor`（本地源码另跑 `npm test`）确认通过。
-> - **工具与避坑**：默认按需加载（先调 `mcp__tripo__load_tools`）；传图必须 `tripo_create_image_upload_grant` + `node:https` 原样头 `PUT`（禁用 `fetch()`，勿调已隐藏的 `tripo_upload_image`）；拿 GLB 必须 `tripo_export_model` → 轮询 → `tripo_get_model_export`；禁止并发刷新 token、禁止向 `/mcp` 传 `Origin` 头。完整 SOP 见 **[AGENTS.md](AGENTS.md)**。
+> - **工具与避坑**：默认按需加载（先调 `mcp__tripo__load_tools`）；传本地图片/模型优先直接调用桥接内置工具 **`tripo_upload_local_file({ file_path })`**（自动申请 grant 并做原样头 HTTPS PUT，免手写上传脚本；手动上传时禁用 `fetch()`，勿调已隐藏的 `tripo_upload_image`）；拿 GLB 必须 `tripo_export_model` → 轮询 → `tripo_get_model_export`；禁止并发刷新 token、禁止向 `/mcp` 传 `Origin` 头。完整 SOP 见 **[AGENTS.md](AGENTS.md)**。
 
 > ## This is the **MCP** channel, not the Tripo **API**.
 >
@@ -57,7 +57,7 @@ token and mint a bearer token per request. That is this plugin:
 
 1. starts a loopback HTTP bridge on an **ephemeral** port (honouring `~/.dsh/tripo-connector.config.json` and `HTTPS_PROXY` via HTTP `CONNECT` tunneling),
 2. registers `tripo` with `ctx.mcpManager` pointing at it with `toolLoading: 'on-demand'` by default (override with `toolLoading: 'eager'` in `cordis.patch.yml` or config),
-3. on every bridge request, takes a fresh access token, forwards the JSON-RPC body with an explicit small header set, forces a single-flight refresh and retries once on unexpected upstream `401`s, filters out ChatGPT-only `tripo_upload_image` (`openai/fileParams`), strips `outputSchema`/`_meta`, and rewrites `initialize.instructions` into concise DSH workflow rules.
+3. on every bridge request, takes a fresh access token, forwards the JSON-RPC body with an explicit small header set, forces a single-flight refresh and retries once on unexpected upstream `401`s, filters out ChatGPT-only `tripo_upload_image` (`openai/fileParams`), injects the bridge-local **`tripo_upload_local_file`** helper (one-call local PNG/JPEG/WebP/GLB/FBX/OBJ/STL upload via grant + verbatim-header HTTPS PUT), strips `outputSchema`/`_meta`, and rewrites `initialize.instructions` into concise DSH workflow rules.
 
 ### Two asymmetric header rules
 
@@ -113,7 +113,10 @@ See [docs/INSTALL.md](docs/INSTALL.md) for profile persistence (`cordis.patch.ym
 npx dsh-tripo-login                 # opens a browser, waits for the loopback callback
 npx dsh-tripo-login --status        # is a usable token stored?
 npx dsh-tripo-login --sign-out      # forget the token
-npx dsh-tripo-login --no-open       # print the URL instead of opening a browser
+npx dsh-tripo-login --no-open                            # print the URL instead of opening a browser
+npx dsh-tripo-login --set-proxy http://127.0.0.1:7897    # save proxy to ~/.dsh/tripo-connector.config.json
+npx dsh-tripo-login --clear-proxy                        # remove saved proxy
+npx dsh-tripo-login --set-tool-loading on-demand         # or eager
 ```
 
 **AI-driven lazy sign-in (user never touches a terminal):**

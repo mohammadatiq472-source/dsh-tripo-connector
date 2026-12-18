@@ -30,6 +30,7 @@ import {
   authorize,
   clearTokens,
   completeAuthorizationFromCallback,
+  configFile,
   currentAccessToken,
   humanizeError,
   log,
@@ -40,6 +41,7 @@ import {
   redactProxy,
   tokenFile,
   urlFile,
+  writeConfig,
 } from '../lib/tripo.mjs'
 
 const args = process.argv.slice(2)
@@ -134,6 +136,46 @@ if (has('--sign-out', '--logout')) {
   } else {
     console.log('Tripo: signed out (token file cleared).')
     console.log('Running Tripo tasks on the server are NOT cancelled.')
+  }
+  process.exit(0)
+}
+
+const setProxyArg = readFlag('--set-proxy')
+const clearProxyFlag = has('--clear-proxy')
+const setToolLoadingArg = readFlag('--set-tool-loading')
+if (setProxyArg !== undefined || clearProxyFlag || setToolLoadingArg !== undefined) {
+  const patch = {}
+  if (clearProxyFlag) patch.proxy = null
+  else if (setProxyArg !== undefined) {
+    try {
+      new URL(setProxyArg)
+    } catch {
+      console.error(`Invalid proxy URL: ${setProxyArg} (expected e.g. http://127.0.0.1:7897)`)
+      process.exit(1)
+    }
+    patch.proxy = setProxyArg
+  }
+  if (setToolLoadingArg !== undefined) {
+    if (setToolLoadingArg !== 'on-demand' && setToolLoadingArg !== 'eager') {
+      console.error(`Invalid --set-tool-loading value: ${setToolLoadingArg} (must be "on-demand" or "eager")`)
+      process.exit(1)
+    }
+    patch.toolLoading = setToolLoadingArg
+  }
+  const updated = writeConfig(patch)
+  const view = {
+    configFile: configFile(),
+    proxy: redactProxy(updated.proxy),
+    toolLoading: updated.toolLoading,
+    port: updated.port,
+  }
+  if (asJson) {
+    console.log(JSON.stringify(view, null, 2))
+  } else {
+    console.log(`Updated ${view.configFile}`)
+    console.log(`  proxy       : ${view.proxy}`)
+    console.log(`  toolLoading : ${view.toolLoading}`)
+    console.log('Note: restart DSH (or edit cordis.patch.yml) for the running bridge to pick up new proxy/toolLoading settings.')
   }
   process.exit(0)
 }

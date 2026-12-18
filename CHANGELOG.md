@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0 — 2026-12-18
+
+- **Added bridge-local `tripo_upload_local_file` tool**: one-call upload for local images (PNG/JPEG/WebP ≤ 20 MiB) and 3D models (GLB/FBX/OBJ/STL ≤ 100 MiB). Automatically requests the matching Tripo upload grant and performs the verbatim-header HTTPS `PUT` through the bridge (with proxy and `401` retry support, never logging signed URLs), eliminating `fetch()` S3 signature failures.
+- **Added CLI config helpers**: `npx dsh-tripo-login --set-proxy <url>`, `--clear-proxy`, and `--set-tool-loading <on-demand|eager>` to manage `~/.dsh/tripo-connector.config.json` without hand-editing JSON.
+- **Added `docs/icon.png` (192×192 raster storefront icon)** for the DSH Plugin Market, fixed `package.json` `bin` paths (`scripts/...` without `./` so `npm publish` emits zero warnings), and added cross-platform GitHub Actions CI (`.github/workflows/test.yml`).
+
 ## 1.0.0 — 2026-12-18
 
 - **Default `toolLoading: 'on-demand'`** in `index.js` and `cordis.patch.yml` (overridable to `'eager'` via profile `config` or `~/.dsh/tripo-connector.config.json`), preventing the full tool schema catalog from flooding every DeepSeek turn.

@@ -99,7 +99,7 @@ try {
     jsonrpc: '2.0',
     id: 1,
     method: 'initialize',
-    params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'dsh-tripo-verify', version: '1.0.0' } },
+    params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'dsh-tripo-verify', version: '1.1.0' } },
   })
   sessionId = init.sessionId
   const ok = init.status === 200 && /"result"/.test(init.text)
@@ -190,9 +190,10 @@ try {
     parsed.list.status === 200 && Array.isArray(listBody?.result?.tools),
     `${listed.length} tools`,
   )
+  const expectedNames = [...seededTools.map((s) => s.name), 'tripo_upload_local_file']
   check(
     'signed out: the cached tool names are still served',
-    listed.length === seededTools.length && listed.every((tool) => seededTools.some((s) => s.name === tool.name)),
+    listed.length === expectedNames.length && expectedNames.every((name) => listed.some((tool) => tool.name === name)),
     listed.map((t) => t.name).join(', '),
   )
   const callBody = JSON.parse(parsed.call.text)
