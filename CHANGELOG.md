@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0 — 2026-12-18
+
+- **Default `toolLoading: 'on-demand'`** in `index.js` and `cordis.patch.yml` (overridable to `'eager'` via profile `config` or `~/.dsh/tripo-connector.config.json`), preventing the full tool schema catalog from flooding every DeepSeek turn.
+- **Bridge tool & instruction hygiene**: filters out upstream's ChatGPT/OpenAI-only `tripo_upload_image` (`openai/fileParams`), strips `outputSchema` and `_meta`, guards direct `tripo_upload_image` calls with a guided `isError` message, and rewrites `initialize.instructions` into concise DSH upload/export/polling rules.
+- **Lazy AI-agent sign-in & universal `npx` CLI**: added `npx dsh-tripo-login --agent` (starts a detached callback listener and immediately prints `authUrl` for the AI to send in chat) and `--callback "<url>"` paste fallback for remote/cross-device sign-in; updated all errors and docs to `npx dsh-tripo-login` / `npx dsh-tripo-doctor`.
+- **Portable `doctor.mjs` profile detection**: replaced the hardcoded `~/.dsh/profiles/desktop/cordis.patch.yml` path with dynamic `<DSH_HOME>/profiles/*` scanning (supports `--profile <name>`, `DSH_HOME`, `cordis.patch.yml`, and `dsh plugin add` `package.json` bundles).
+- **Fixed proxy forwarding & config loading in `index.js`**: `apply()` now reads `~/.dsh/tripo-connector.config.json` via `readConfig()`, and `/mcp` traffic uses `openHttpsStream()` (streaming direct HTTPS or HTTP `CONNECT` proxy tunnel) instead of bare `fetch()`.
+- **Added single-flight `401` forced refresh + single retry** in `currentAccessToken()` and `createBridge()`, avoiding silent tool unregistration if Tripo rotates or invalidates an access token early.
+- **Added `AGENTS.md` and top-of-`README.md` AI quick-start instructions**, removed hardcoded tool counts from active docs, and added offline unit tests (`scripts/test-bridge.mjs`).
+
 ## Published to npm — 2026-12-09
 
 `dsh-tripo-connector@0.4.0` is live: https://www.npmjs.com/package/dsh-tripo-connector

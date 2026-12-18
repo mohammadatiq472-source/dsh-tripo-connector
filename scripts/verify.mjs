@@ -9,7 +9,7 @@
  * What is asserted, and why each one is here rather than in a unit test:
  *   - the token store and its two fields (a missing refresh token is the failure
  *     that only shows up an hour later),
- *   - a live `initialize` + `tools/list` (39 tools today),
+ *   - a live `initialize` + `tools/list`,
  *   - the Origin rule, because one careless header edit breaks every tool call,
  *   - that the bridge answers `initialize`/`tools/list` and refuses `tools/call`
  *     with a readable sentence when no token exists,
@@ -26,6 +26,7 @@ import {
   humanizeError,
   readConfig,
   readTokens,
+  request,
   tokenFile,
 } from '../lib/tripo.mjs'
 
@@ -57,7 +58,7 @@ check('access token stored', Boolean(bundle?.accessToken))
 check('refresh token stored', Boolean(bundle?.refreshToken))
 
 if (!bundle?.accessToken) {
-  if (!asJson) console.log('\nNo token: run `npm run login` first.')
+  if (!asJson) console.log('\nNo token: run `npx dsh-tripo-login` first.')
   if (asJson) console.log(JSON.stringify({ passed, failed, results }, null, 2))
   process.exit(1)
 }
@@ -82,9 +83,14 @@ async function rpc(payload, sessionId) {
     authorization: `Bearer ${token}`,
   }
   if (sessionId) headers['mcp-session-id'] = sessionId
-  const res = await fetch(REMOTE, { method: 'POST', headers, body: JSON.stringify(payload) })
-  const text = await res.text()
-  return { status: res.status, sessionId: res.headers.get('mcp-session-id'), text }
+  const res = await request(config.proxy, REMOTE, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+    timeoutMs: 30_000,
+  })
+  const text = res.body.toString('utf8')
+  return { status: res.status, sessionId: res.headers['mcp-session-id'], text }
 }
 
 let sessionId
@@ -93,7 +99,7 @@ try {
     jsonrpc: '2.0',
     id: 1,
     method: 'initialize',
-    params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'dsh-tripo-verify', version: '0.4.0' } },
+    params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'dsh-tripo-verify', version: '1.0.0' } },
   })
   sessionId = init.sessionId
   const ok = init.status === 200 && /"result"/.test(init.text)
@@ -117,7 +123,7 @@ try {
 
 // ── 5. The Origin rule: the bridge must never send one ──────────────────────
 try {
-  const res = await fetch(REMOTE, {
+  const res = await request(config.proxy, REMOTE, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -127,6 +133,7 @@ try {
       origin: 'http://127.0.0.1:8899',
     },
     body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/list', params: {} }),
+    timeoutMs: 30_000,
   })
   check('MCP rejects any Origin header (bridge must not send one)', res.status === 403, `HTTP ${res.status}`)
 } catch (error) {
@@ -193,8 +200,8 @@ try {
   check('signed out: tools/call returns isError, not a transport failure', callBody?.result?.isError === true, `HTTP ${parsed.call.status}`)
   check(
     'signed out: the message names the command to run',
-    /npm run login/.test(callText),
-    callText.slice(0, 100),
+    /dsh-tripo-login/.test(callText),
+    callText.slice(0, 120),
   )
 } catch (error) {
   check('signed out behaviour', false, humanizeError(error))
@@ -205,8 +212,8 @@ try {
 // ── 7. Every failure string carries a next step ─────────────────────────────
 // The whole point of humanizeError: "Error: 401" is not an instruction.
 const errorSamples = [
-  ['Tripo is not connected yet. Run: npm run login', /npm run login/],
-  ['Tripo token refresh failed with HTTP 400: {"error":"invalid_grant"}', /npm run login/],
+  ['Tripo is not connected yet. Run: npx dsh-tripo-login', /dsh-tripo-login/],
+  ['Tripo token refresh failed with HTTP 400: {"error":"invalid_grant"}', /dsh-tripo-login/],
   ['Tripo metadata failed with HTTP 403: error code: 1010', /report|bug/i],
   ['Tripo bridge: HTTP 403 origin_denied', /bug/i],
   ['Tripo image_to_model failed: moderation_rejected', /moderation|image/i],
@@ -248,7 +255,7 @@ try {
 
   // Prove the rotated pair actually authorises a call.
   const rotatedStore = JSON.parse(readFileSync(join(raceSandbox, 'tripo-connector.json'), 'utf8'))
-  const probe = await fetch(REMOTE, {
+  const probe = await request(config.proxy, REMOTE, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -257,6 +264,7 @@ try {
       authorization: `Bearer ${rotatedStore.accessToken}`,
     },
     body: JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/list', params: {} }),
+    timeoutMs: 30_000,
   })
   check('the rotated token still lists tools', probe.status === 200, `HTTP ${probe.status}`)
 

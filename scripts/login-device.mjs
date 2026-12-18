@@ -15,7 +15,7 @@
  * while writing this file; the endpoint is advertised but not provisioned.
  *
  * So this script exists to give that answer immediately, in one place, instead of
- * letting the next person spend an afternoon on it. `npm run login` (loopback +
+ * letting the next person spend an afternoon on it. `npx dsh-tripo-login` (loopback +
  * PKCE) is the flow that works.
  *
  *   node scripts/login-device.mjs          # prints the finding and exits 1
@@ -39,7 +39,8 @@ and an authorization_code client cannot use it either:
 
 Use the loopback + PKCE flow instead:
 
-  npm run login
+  npx dsh-tripo-login
+  npx dsh-tripo-login --agent   # non-blocking mode for AI agents
 `
 
 if (!probe) {

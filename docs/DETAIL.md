@@ -12,11 +12,8 @@ textures, rigs and animations on your own Studio subscription.
 
 ## What it does
 
-- Registers the MCP server `tripo` with `ctx.mcpManager`; its tools appear to
-  agents as `mcp__tripo__<tool>` — 39 tools: text/image/multiview → 3D, PBR
-  textures, rigging, animation, export, plus task and asset management.
-- Injects your bearer token through a loopback bridge on an OS-assigned port, so
-  the MCP client never sees the grant and the token can be refreshed transparently.
+- Registers the MCP server `tripo` with `ctx.mcpManager` using `toolLoading: 'on-demand'` by default (configurable to `'eager'`): agents load only the tools they need via `mcp__tripo__load_tools` from the DSH-compatible `mcp__tripo__*` catalog (fetched dynamically from Tripo Studio; OpenAI-only `tripo_upload_image` / `openai/fileParams` tools are filtered out and `outputSchema` is stripped).
+- Injects your bearer token through a loopback bridge on an OS-assigned port, forwards `/mcp` over the configured HTTP proxy (`~/.dsh/tripo-connector.config.json` or `HTTPS_PROXY`), and forces a single-flight refresh + single retry if upstream returns `401`.
 - Stores the grant in `~/.dsh/tripo-connector.json` with mode `0600`.
 - Keeps the tools mounted before the first sign-in; calling one returns a sentence
   naming the command to run, instead of a bare JSON-RPC error.
@@ -33,13 +30,15 @@ textures, rigs and animations on your own Studio subscription.
 ## Signing in
 
 ```bash
-npm run login
+npx dsh-tripo-login                 # interactive browser sign-in
+npx dsh-tripo-login --agent         # non-blocking mode for AI assistants (starts callback listener & prints auth URL)
+npx dsh-tripo-login --callback "<url>"  # fallback: finish sign-in from a pasted callback URL
 ```
 
-One command: it registers a client, opens the browser, catches the loopback
+One command: it registers a client, opens the browser (or hands the URL to your AI assistant), catches the loopback
 callback, exchanges the code with PKCE, and verifies the token against the live
-endpoint before reporting success. `npm run login -- --status` shows the stored
-state; `npm run login -- --sign-out` clears it.
+endpoint before reporting success. `npx dsh-tripo-login --status` shows the stored
+state; `npx dsh-tripo-login --sign-out` clears it.
 
 ## Proxy
 
@@ -67,9 +66,9 @@ The bridge forwards only `accept`, `content-type`, `mcp-session-id`,
 ## Diagnosing
 
 ```bash
-npm run doctor     # 12 checks; every failure prints the command that fixes it
-npm test           # 39 tools through a real bridge
-npm run verify     # 16 free checks against the live endpoint
+npx dsh-tripo-doctor   # checks tokens, upstream MCP, live bridge, and all DSH profiles
+npm test               # offline bridge unit tests + real bridge check (from a local checkout)
+npm run verify         # free checks against the live endpoint (from a local checkout)
 ```
 
 ## Limitations

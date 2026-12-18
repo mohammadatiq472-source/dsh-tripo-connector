@@ -1,5 +1,10 @@
 # dsh-tripo-connector
 
+> ### For AI Agents / 给 AI 助手的快速指引
+> - **定位**：DeepSeek Harness（DSH）的 **Tripo Studio 远程 MCP 桥接插件**（走 Studio 订阅积分），**不是** Tripo REST API；**不要**装 `tripo-cli`、不要索要 `tsk_…` key，也**不要**让用户去复制 Tripo 网页里给 Claude / Codex 用的 MCP 链接（OAuth 客户端不通用）。
+> - **拿到本仓库后按顺序执行（串行，勿并发）**：① 安装插件（`dsh plugin add dsh-tripo-connector` 或本地挂载 `cordis.patch.yml`，默认 `port: 0` + `toolLoading: on-demand`）→ ② 运行 `npx dsh-tripo-doctor` 体检 → ③ 若未登录或 token 失效，**由 AI 自己运行 `npx dsh-tripo-login --agent`**，立刻拿到授权 URL 发给用户点「同意」（本地后台已自动挂好回调端口；若用户在远程/手机浏览器打开遇到无法连接，让用户把回调地址栏完整 URL 发回，AI 执行 `npx dsh-tripo-login --callback "<URL>"` 即可）→ ④ 复跑 `npx dsh-tripo-doctor`（本地源码另跑 `npm test`）确认通过。
+> - **工具与避坑**：默认按需加载（先调 `mcp__tripo__load_tools`）；传图必须 `tripo_create_image_upload_grant` + `node:https` 原样头 `PUT`（禁用 `fetch()`，勿调已隐藏的 `tripo_upload_image`）；拿 GLB 必须 `tripo_export_model` → 轮询 → `tripo_get_model_export`；禁止并发刷新 token、禁止向 `/mcp` 传 `Origin` 头。完整 SOP 见 **[AGENTS.md](AGENTS.md)**。
+
 > ## This is the **MCP** channel, not the Tripo **API**.
 >
 > Tripo runs two completely separate products with separate billing and separate
@@ -10,7 +15,7 @@
 > | Endpoint | `https://msapi.tripo3d.ai/mcp` | `https://openapi.tripo3d.ai` |
 > | Billing | **Tripo Studio subscription credits** | separate API balance |
 > | Auth | OAuth 2.1 (DCR + PKCE), browser sign-in | API key, `tsk_…` |
-> | Surface | 39 MCP tools | REST endpoints |
+> | Surface | DSH-compatible `mcp__tripo__*` tools (fetched dynamically; OpenAI-only `tripo_upload_image` hidden) | REST endpoints |
 > | What you install | this plugin | `tripo-cli`, or an HTTP client |
 >
 > **Do not install `tripo-cli`.** It is the official CLI for the *API* channel. It
@@ -25,15 +30,16 @@ Connect [Tripo Studio](https://studio.tripo3d.ai)'s remote **MCP** server to
 rigs and animations **on your own Studio subscription**.
 
 - endpoint: `https://msapi.tripo3d.ai/mcp` (streamable HTTP, OAuth 2.1 + DCR + PKCE)
-- server name: `tripo` → tools appear to agents as `mcp__tripo__*` (**39 tools**)
-- sign-in: one command, no API key, no environment variables
-- token storage: `~/.dsh/tripo-connector.json` (mode `0600`)
-- persistence: one `insert` row in the profile's `cordis.patch.yml`
+- server name: `tripo` → tools appear to agents as `mcp__tripo__*` (**`toolLoading: 'on-demand'` by default** via `mcp__tripo__load_tools`; upstream tool list is fetched dynamically, with OpenAI-only `tripo_upload_image` / `openai/fileParams` tools filtered out and `outputSchema` stripped)
+- sign-in: one command (`npx dsh-tripo-login`, or `npx dsh-tripo-login --agent` for AI-driven sign-in), no API key, no environment variables
+- token storage: `<DSH_HOME>/tripo-connector.json` (default `~/.dsh/tripo-connector.json`, mode `0600`)
+- persistence: installed as a DSH bundle (`dsh plugin add dsh-tripo-connector`) or one `insert` row in a profile's `cordis.patch.yml`
+- AI agent guide: **[AGENTS.md](AGENTS.md)**
 
 ```bash
-npm run login     # browser sign-in once
-npm run doctor    # is everything actually wired?
-npm test          # real MCP through the bridge: 39 tools
+npx dsh-tripo-login         # interactive browser sign-in (or --agent for AI assistants)
+npx dsh-tripo-doctor        # is everything actually wired?
+npm test                    # local dev: offline bridge unit tests + live MCP bridge check
 ```
 
 Install and persistence details: **[docs/INSTALL.md](docs/INSTALL.md)**.
@@ -43,16 +49,15 @@ Install and persistence details: **[docs/INSTALL.md](docs/INSTALL.md)**.
 ## Why the plugin exists at all
 
 DSH's MCP client sends exactly the `headers` an entry declares and nothing else,
-and it has no OAuth client for an MCP endpoint that answers
-`401 authorization_required`. Tripo's access token expires about an hour after it
-is issued, and refreshing it needs a browser-shaped User-Agent (its OAuth host
+and Tripo's official web MCP setup targets Claude / Codex's own OAuth clients
+rather than DSH. Tripo's access token expires about an hour after it is issued,
+and refreshing it needs a browser-shaped User-Agent (its OAuth host
 Cloudflare-403s anything script-like). So *something* has to hold the refresh
 token and mint a bearer token per request. That is this plugin:
 
-1. starts a loopback HTTP bridge on an **ephemeral** port,
-2. registers `tripo` with `ctx.mcpManager` pointing at it,
-3. on every bridge request, takes a fresh access token and forwards the JSON-RPC
-   body to Tripo with an explicit, small header set.
+1. starts a loopback HTTP bridge on an **ephemeral** port (honouring `~/.dsh/tripo-connector.config.json` and `HTTPS_PROXY` via HTTP `CONNECT` tunneling),
+2. registers `tripo` with `ctx.mcpManager` pointing at it with `toolLoading: 'on-demand'` by default (override with `toolLoading: 'eager'` in `cordis.patch.yml` or config),
+3. on every bridge request, takes a fresh access token, forwards the JSON-RPC body with an explicit small header set, forces a single-flight refresh and retries once on unexpected upstream `401`s, filters out ChatGPT-only `tripo_upload_image` (`openai/fileParams`), strips `outputSchema`/`_meta`, and rewrites `initialize.instructions` into concise DSH workflow rules.
 
 ### Two asymmetric header rules
 
@@ -98,56 +103,55 @@ dsh plugin install ./dsh-tripo-connector
 
 Or **Plugins → Add plugin → local directory** and pick this folder.
 
-The plugin's own `cordis.patch.yml` only mounts the row; it does **not** create the
-profile entry that makes it persistent. See
-[docs/INSTALL.md](docs/INSTALL.md) for the exact profile row, the junction used on
-this machine, and why `file:///` is preferred over a package name.
+See [docs/INSTALL.md](docs/INSTALL.md) for profile persistence (`cordis.patch.yml` vs `dsh plugin add`), proxy configuration, and `toolLoading` options.
 
 ## Sign in
 
+**Interactive (human in terminal):**
+
 ```bash
-npm run login                 # opens a browser, waits for the loopback callback
-npm run login -- --status     # is a usable token stored?
-npm run login -- --sign-out   # forget the token
-npm run login -- --no-open    # print the URL instead of opening a browser
+npx dsh-tripo-login                 # opens a browser, waits for the loopback callback
+npx dsh-tripo-login --status        # is a usable token stored?
+npx dsh-tripo-login --sign-out      # forget the token
+npx dsh-tripo-login --no-open       # print the URL instead of opening a browser
 ```
 
-No restart needed afterwards: the bridge re-reads the token on every request.
+**AI-driven lazy sign-in (user never touches a terminal):**
+
+```bash
+npx dsh-tripo-login --agent --json  # starts background listener, immediately returns authUrl
+npx dsh-tripo-login --callback "<pasted-callback-url>"  # fallback if browser cannot reach 127.0.0.1
+```
+
+No DSH restart needed afterwards: the bridge re-reads the token on every request.
 
 The callback port is checked **before** the client is registered, and falls back to
-an OS-assigned port when the configured one is busy — the old two-step flow could
-register one port and listen on another, which is exactly the
-`ERR_CONNECTION_REFUSED` people hit.
+an OS-assigned port when the configured one is busy — preventing
+`ERR_CONNECTION_REFUSED` from port collisions.
 
-> **On the limits of our own testing.** The full browser sign-in flow (open tab →
-> approve → callback → token exchange) has been verified in parts (port selection,
-> error branches, token exchange logic) but not end-to-end in one run by the
-> maintainer. If it fails at the callback step, the log at
-> `~/.dsh/tripo-connector.log` names the exact step.
-
-`scripts/login-start.mjs` + `scripts/login-finish.mjs` remain for the case where the
-browser round-trip outlives the process. `scripts/login-device.mjs` is kept as a
-**documented dead end**: Tripo advertises a device authorization endpoint, but its
-client registration rejects the `device_code` grant type, so that flow cannot
-complete. Run it to see the finding, not to sign in.
+`scripts/login-start.mjs` + `scripts/login-finish.mjs` also remain for manual
+two-step flows. `scripts/login-device.mjs` is kept as a **documented dead end**:
+Tripo advertises a device authorization endpoint, but its client registration
+rejects the `device_code` grant type, so that flow cannot complete.
 
 ## Verify
 
 ```bash
-npm run doctor                                                      # 12 checks, names the next step for each failure
-npm test                                                            # plugin logic + real bridge + real tools/list
-npm run verify                                                      # 16 free checks, incl. the Origin rule
-npm run test:race                                                   # 5 processes refresh at once
+npx dsh-tripo-doctor                # checks files, tokens, upstream MCP, live bridge, and all DSH profiles
+npm test                            # offline bridge unit tests + real bridge + filtered tools/list
+npm run verify                      # free live checks, incl. Origin rule, signed-out UX, refresh rotation
+npm run test:race                   # 5 processes refresh at once
 ```
 
-All of these are free: they list tools and read tokens, and never start a paid
+All of these are free: they list tools and read/refresh tokens, and never start a paid
 generation.
 
-| Script | What it proves |
+| Script / Command | What it proves |
 |---|---|
-| `scripts/doctor.mjs` | token, refresh token, upstream reachability, the live Host bridge, the profile row, and that `mcpManager.register` actually fires |
+| `npx dsh-tripo-doctor` (`scripts/doctor.mjs`) | token, refresh token, upstream reachability, live Host bridge, profile wiring across `<DSH_HOME>/profiles/*`, and `mcpManager.register` |
 | `scripts/verify.mjs` | token store, live `initialize` + `tools/list`, the Origin rule, signed-out behaviour, error-message quality, refresh-token rotation |
-| `scripts/test-plugin.mjs` | `apply()` runs against a fake Cordis context and the bridge it started serves 39 tools |
+| `scripts/test-bridge.mjs` | offline unit tests: `readConfig`, `toolLoading`, `tripo_upload_image` filter, `outputSchema` strip, `initialize` rewrite, `401` retry, HTTP `CONNECT` proxy, multi-profile doctor detection, callback paste exchange |
+| `scripts/test-plugin.mjs` | `apply()` runs against a fake Cordis context (`on-demand` default + `eager` override) and the bridge serves clean DSH tools |
 | `scripts/test-refresh-race.mjs` | 5 processes demanding a token at once all succeed, with no lock left behind |
 
 ## What a signed-out machine looks like
@@ -157,8 +161,7 @@ Deliberately unalarming, because the failure mode this replaces was silence:
 - the tools stay mounted (`initialize` and `tools/list` are answered locally from
   the last good tool list),
 - calling one returns `isError: true` with
-  `Tripo Studio is not signed in on this machine. → run \`npm run login\` in the
-  connector folder, then retry`.
+  `Tripo Studio is not signed in on this machine. → run \`npx dsh-tripo-login\` (or for AI agents, run \`npx dsh-tripo-login --agent\` and send the authorization URL to the user), then retry`.
 
 `scripts/verify.mjs` asserts all three of those properties in a throwaway
 `DSH_HOME`, so they cannot rot.
@@ -183,29 +186,30 @@ behind.
 ## Known limits
 
 - **High-resolution photos of real faces are rejected** by Tripo's moderation
-  (`moderation_rejected`); a smaller image (around 457×671) passes. A workaround that
-  works: redraw the image with an image model first, then run image-to-3D on the
+  (`moderation_rejected`); a smaller image passes. A workaround that works:
+  redraw the image with an image model first, then run image-to-3D on the
   redrawn (synthetic) image.
 - **One account per machine.** The token file is per `DSH_HOME`; a second account
   means signing in again.
 - **Credits are yours.** The plugin never verifies a balance; a generation spends
   Studio credits according to Tripo's own rules.
-- **`npm run doctor` cannot see a Host that predates this version.** A running DSH
-  started before 0.4.0 has no bridge marker, so the bridge check warns until DSH is
-  restarted once.
+- **Editing local `file:///` source requires restarting DSH once.** Node's ESM
+  cache keeps the previously imported `index.js` in memory across `cordis.patch.yml`
+  HMR reloads.
 - The device-code flow is advertised by Tripo but not provisioned (see above).
 
 ## Layout
 
 | File | Role |
 |---|---|
-| `index.js` | the plugin: bridge, `/healthz`, tool-list cache, `mcpManager.register('tripo', …)` |
-| `lib/tripo.mjs` | endpoints, proxy-aware HTTPS client, OAuth, token store, refresh lock, error humanisation |
-| `scripts/login*.mjs` | sign-in: one-shot (default), two-step, and a device-code dead-end probe |
-| `scripts/doctor.mjs` | `npm run doctor` |
-| `scripts/verify.mjs` | 16 free checks against the live endpoint |
-| `scripts/test-plugin.mjs` | runs `apply()` against a fake Cordis context |
-| `scripts/test-refresh-race.mjs` | proves the cross-process refresh lock |
+| `AGENTS.md` | SOP, lazy AI login flow, workflow rules, and hard pitfalls for DeepSeek Harness & coding agents |
+| `index.js` | the plugin: bridge, `/healthz`, proxy + 401 retry, tool/instruction hygiene, `mcpManager.register('tripo', …)` |
+| `lib/tripo.mjs` | endpoints, proxy-aware HTTPS client & streaming tunnel, OAuth, token store, refresh lock, error humanisation |
+| `scripts/login*.mjs` | sign-in: `npx dsh-tripo-login` (interactive, `--agent` detached mode, `--callback` paste mode), two-step scripts, device-code probe |
+| `scripts/doctor.mjs` | `npx dsh-tripo-doctor` |
+| `scripts/verify.mjs` | free end-to-end checks against the live endpoint |
+| `scripts/test-bridge.mjs` | offline unit tests (filtering, 401 retry, proxy CONNECT, config, profile wiring, callback exchange) |
+| `scripts/test-plugin.mjs` | runs `apply()` against a fake Cordis context and checks the live bridge |
 | `docs/INSTALL.md` | persistence, multi-window, token location, uninstall |
 | `docs/DETAIL.md` | plugin-market listing copy |
 

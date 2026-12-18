@@ -11,7 +11,7 @@
  *
  * Start `login-finish.mjs` BEFORE the browser reaches Tripo's redirect, or the
  * tab lands on ERR_CONNECTION_REFUSED. For the normal one-shot path use
- * `npm run login`, which cannot get that ordering wrong.
+ * `npx dsh-tripo-login` (or `npx dsh-tripo-login --agent` for AI agents), which cannot get that ordering wrong.
  *
  * The callback port is resolved here (and recorded in the pending file), because
  * the redirect URI is registered with Tripo at this point: if the configured port

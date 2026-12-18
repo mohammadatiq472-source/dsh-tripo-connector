@@ -23,12 +23,13 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { dshHome } from '../lib/tripo.mjs'
+
 const count = Number(process.argv[2] ?? 4)
 const here = dirname(fileURLToPath(import.meta.url))
-const pluginRoot = join(here, '..')
 const child = join(here, 'test-refresh-child.mjs')
 
-const realHome = process.env.DSH_HOME || join(process.env.USERPROFILE ?? process.env.HOME, '.dsh')
+const realHome = dshHome()
 const realToken = join(realHome, 'tripo-connector.json')
 if (!existsSync(realToken)) {
   console.log(`SKIP  no token store at ${realToken}`)
